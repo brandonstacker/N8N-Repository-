@@ -1,0 +1,280 @@
+{
+  "name": "Nevada Public Sector Job Monitor (Google Sheets + Discord)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days"
+            }
+          ]
+        }
+      },
+      "id": "e6bd35eb-7b3d-4c3e-8b1a-8c9d0a1b2c3d",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.governmentjobs.com/api/jobs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "location",
+              "value": "Las Vegas, NV"
+            },
+            {
+              "name": "keyword",
+              "value": "Analyst"
+            },
+            {
+              "name": "distance",
+              "value": "25"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d",
+      "name": "Fetch GovJobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n    const data = item.json;\n    return {\n        json: {\n            title: data.title || data.jobTitle || 'Unknown Title',\n            agency: data.agency || 'Unknown Agency',\n            salary_min: parseFloat(data.salaryMin || 0),\n            salary_max: parseFloat(data.salaryMax || 0),\n            url: data.applyUrl || data.url || '',\n            date_posted: data.postedDate || new Date().toISOString()\n        }\n    };\n});"
+      },
+      "id": "f5e4d3c2-b1a0-4c9d-8e7f-6a5b4c3d2e1f",
+      "name": "Standardize Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.salary_min }}",
+              "operation": "largerEqual",
+              "value2": 54000
+            }
+          ]
+        }
+      },
+      "id": "c3d4e5f6-a1b2-4c5d-9e8f-7a6b5c4d3e2f",
+      "name": "Filter Salary > 54k",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "key": "URL",
+              "value": "={{ $json.url }}"
+            }
+          ]
+        }
+      },
+      "id": "b2c3d4e5-f6a1-4b5c-8d7e-9f0a1b2c3d4e",
+      "name": "Check Sheet for Duplicate",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "bb0299e9-d7b6-41fc-a60d-0361cd3a2861",
+              "leftValue": "={{ $input.all().length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e5f6a1b2-c3d4-4e5f-9a8b-7c6d5e4f3a2b",
+      "name": "If New Job",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Title": "={{ $json.title }}",
+            "Agency": "={{ $json.agency }}",
+            "Min Salary": "={{ $json.salary_min }}",
+            "Max Salary": "={{ $json.salary_max }}",
+            "URL": "={{ $json.url }}",
+            "Date Found": "={{ new Date().toLocaleDateString() }}",
+            "Status": "Not Applied"
+          }
+        }
+      },
+      "id": "d4e5f6a1-b2c3-4d5e-8f9a-6b7c8d9e0f1a",
+      "name": "Append to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "webhookUri": "YOUR_DISCORD_WEBHOOK_URL",
+        "text": "=🚨 **NEW NEVADA PUBLIC SECTOR OPENING**\n**Title:** {{$json.title}}\n**Agency:** {{$json.agency}}\n**Pay Scale:** ${{$json.salary_min}} - ${{$json.salary_max}}\n**Link:** {{$json.url}}"
+      },
+      "id": "f6a1b2c3-d4e5-4f5g-9h8i-7j6k5l4m3n2o",
+      "name": "Send Discord Alert",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch GovJobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch GovJobs": {
+      "main": [
+        [
+          {
+            "node": "Standardize Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Standardize Data": {
+      "main": [
+        [
+          {
+            "node": "Filter Salary > 54k",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Salary > 54k": {
+      "main": [
+        [
+          {
+            "node": "Check Sheet for Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Sheet for Duplicate": {
+      "main": [
+        [
+          {
+            "node": "If New Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If New Job": {
+      "main": [
+        [
+          {
+            "node": "Append to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Send Discord Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
